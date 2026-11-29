@@ -1,4 +1,3 @@
-from decimal import Decimal
 from django.http import HttpRequest, HttpResponse
 import json
 from django.contrib.auth.decorators import login_required
@@ -8,6 +7,7 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from cart.services import CartService
+from menu.payloads import money
 from .models import Order, Table
 from .permissions import cashier_required
 from .services import (
@@ -28,28 +28,21 @@ def _body(request: HttpRequest) -> dict[str, object]:
     return json.loads(request.body or "{}")
 
 
-def _money(value: Decimal) -> str:
-    return format(value, ".2f")
-
-
 def _order(order: Order) -> dict[str, object]:
     payment_info = None
-    try:
-        if hasattr(order, "payment") and order.payment:
-            payment_info = {
-                "method": order.payment.method,
-                "amount": _money(order.payment.amount),
-                "paid_at": order.payment.paid_at.isoformat(),
-                "external_reference": order.payment.external_reference,
-            }
-    except Exception:
-        payment_info = None
+    if hasattr(order, "payment"):  # False until the order is paid (reverse one-to-one)
+        payment_info = {
+            "method": order.payment.method,
+            "amount": money(order.payment.amount),
+            "paid_at": order.payment.paid_at.isoformat(),
+            "external_reference": order.payment.external_reference,
+        }
 
     return {
         "public_id": order.public_id,
         "status": order.status,
         "is_paid": order.is_paid,
-        "total": _money(order.total),
+        "total": money(order.total),
         "expires_at": order.expires_at.isoformat(),
         "qr_reference": order.public_id,
         "pay_qr_url": f"/orders/{order.public_id}/pay-qr/",
@@ -64,10 +57,10 @@ def _order(order: Order) -> dict[str, object]:
                 "id": x.id,
                 "name": x.item_name,
                 "menu_item_id": x.menu_item_id,
-                "image_url": x.menu_item.image.url if x.menu_item and x.menu_item.image else "",
+                "image_url": x.menu_item.image_url if x.menu_item else "",
                 "quantity": x.quantity,
-                "unit_price": _money(x.unit_price),
-                "line_total": _money(x.line_total),
+                "unit_price": money(x.unit_price),
+                "line_total": money(x.line_total),
                 "variants": [{"name": v.option_name} for v in x.variants.all()],
                 "addons": [{"name": a.addon_name} for a in x.addons.all()],
             }
@@ -248,7 +241,7 @@ def qr_payment(request: HttpRequest, public_id: str) -> HttpResponse:
             {
                 "order": order,
                 "public_id": public_id,
-                "total_formatted": _money(order.total),
+                "total_formatted": money(order.total),
                 "paid_at": order.paid_at,
                 "reference": (
                     order.payment.external_reference

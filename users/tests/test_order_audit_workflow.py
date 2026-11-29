@@ -135,7 +135,7 @@ class CMSOrderAuditWorkflowTests(TestCase):
         Order.objects.filter(pk=self.paid.pk).update(created_at=old)
         AuditLog.objects.filter(pk=self.actor.pk).update(created_at=old)
 
-        with patch('users.views.timezone.now', return_value=current):
+        with patch('users.views.common.timezone.now', return_value=current):
             for period in ('today', '7'):
                 self.assertEqual(
                     list(self.client.get(self.orders, {'period': period}).context['orders']),

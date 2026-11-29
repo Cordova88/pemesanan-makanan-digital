@@ -25,6 +25,11 @@ class MenuTag(models.Model):
     def __str__(self) -> str:
         return self.display_name or self.name
 
+    @property
+    def label(self) -> str:
+        """Customer-facing name; falls back to a readable version of the slug."""
+        return self.display_name or self.name.replace("_", " ").title()
+
 
 class MenuTagAlias(models.Model):
     tag = models.ForeignKey(MenuTag, on_delete=models.CASCADE, related_name="aliases")
@@ -44,6 +49,12 @@ class MenuTagAlias(models.Model):
         return f"{self.tag}: {self.phrase}"
 
 
+class MenuItemQuerySet(models.QuerySet):
+    def orderable(self) -> "MenuItemQuerySet":
+        """Items a customer may order now (same rule as MenuItem.is_orderable)."""
+        return self.filter(is_active=True, is_available=True, category__is_active=True)
+
+
 # Class untuk item menunya langsung
 class MenuItem(models.Model):
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="items")
@@ -59,6 +70,8 @@ class MenuItem(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = MenuItemQuerySet.as_manager()
+
     class Meta:
         indexes = [models.Index(fields=["category", "is_active", "is_available"])]
         constraints = [
@@ -67,6 +80,19 @@ class MenuItem(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def is_orderable(self) -> bool:
+        """Customers may order the item only while it and its category are on sale."""
+        return self.is_active and self.is_available and self.category.is_active
+
+    @property
+    def image_url(self) -> str:
+        return self.image.url if self.image else ""
+
+    @property
+    def detail_image_url(self) -> str:
+        return self.detail_image.url if self.detail_image else ""
 
     def save(self, *args: object, **kwargs: object) -> None:
         update_fields = kwargs.get("update_fields")
@@ -165,6 +191,11 @@ class VariantOption(models.Model):
         return self.name
 
 
+class AddOnQuerySet(models.QuerySet):
+    def orderable(self) -> "AddOnQuerySet":
+        return self.filter(is_active=True, is_available=True)
+
+
 class AddOn(models.Model):
     menu_items = models.ManyToManyField(MenuItem, related_name="allowed_addons", blank=True)
     name = models.CharField(max_length=100, unique=True)
@@ -173,14 +204,13 @@ class AddOn(models.Model):
     is_available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = AddOnQuerySet.as_manager()
+
     class Meta:
         indexes = [models.Index(fields=["is_active", "is_available"])]
         constraints = [
             models.CheckConstraint(condition=Q(price__gte=0), name="addon_price_nonnegative")
         ]
-
-    def dapatkan_status(self) -> str:
-        return "Tersedia" if self.is_available else "Sedang Kosong"
 
     def __str__(self) -> str:
         return self.name

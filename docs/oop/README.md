@@ -84,8 +84,8 @@ katalog yang wajib ada di setiap laptop.
 
 ### Modul 1: Class dan Object
 
-1. [`MenuItem`](../../menu/models.py#L68) — `menu/models.py`.
-2. [`BudgetConstraint`](../../recommendation/services/budget.py#L53) — `recommendation/services/budget.py`.
+1. [`MenuItem`](../../menu/models.py#L81) — `menu/models.py`.
+2. [`BudgetConstraint`](../../recommendation/services/budget.py#L55) — `recommendation/services/budget.py`.
 3. [`CartService`](../../cart/services.py#L25) — `cart/services.py`.
 4. [`StaffAccess`](../../users/access.py#L18) — `users/access.py`.
 5. [`MenuSelection`](../../menu/selection.py#L34) — `menu/selection.py`.
@@ -93,47 +93,47 @@ katalog yang wajib ada di setiap laptop.
 ### Modul 2: Atribut dan Method
 
 1. [`CartService`](../../cart/services.py#L20) — `cart/services.py`.
-2. [`BudgetConstraint.from_dict`](../../recommendation/services/budget.py#L81) — `recommendation/services/budget.py`.
-3. [`MenuItemAlias.normalize_phrase`](../../menu/models.py#L106) — `menu/models.py`.
-4. [`MenuSelection.unit_price`](../../menu/selection.py#L101) — `menu/selection.py`.
+2. [`BudgetConstraint.from_dict`](../../recommendation/services/budget.py#L83) — `recommendation/services/budget.py`.
+3. [`MenuItemAlias.normalize_phrase`](../../menu/models.py#L132) — `menu/models.py`.
+4. [`MenuSelection.unit_price`](../../menu/selection.py#L96) — `menu/selection.py`.
 5. [`GeminiClient.available`](../../recommendation/services/gemini.py#L29) — `recommendation/services/gemini.py`.
 
 ### Modul 3: Enkapsulasi
 
-1. [`BudgetConstraint`](../../recommendation/services/budget.py#L17) — `recommendation/services/budget.py`.
-2. [`MenuSelection`](../../menu/selection.py#L97) — `menu/selection.py`.
+1. [`BudgetConstraint`](../../recommendation/services/budget.py#L19) — `recommendation/services/budget.py`.
+2. [`MenuSelection`](../../menu/selection.py#L92) — `menu/selection.py`.
 3. [`CartService.add_item`](../../cart/services.py#L36) — `cart/services.py`.
 4. [`StaffAccess`](../../users/access.py#L10) — `users/access.py`.
 5. [`ConversationSession.reset`](../../recommendation/services/conversation_session.py#L123) — `recommendation/services/conversation_session.py`.
 
 ### Modul 4: Relasi Kelas dan UML
 
-1. [`MenuItem`](../../menu/models.py#L68) — `menu/models.py`.
-2. [`OrderItem`](../../orders/models.py#L135) — `orders/models.py`.
+1. [`MenuItem`](../../menu/models.py#L81) — `menu/models.py`.
+2. [`OrderItem`](../../orders/models.py#L164) — `orders/models.py`.
 3. [`MenuSelection.__init__`](../../menu/selection.py#L34) — `menu/selection.py`.
 4. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L45) — `recommendation/services/chatbot.py`.
-5. [`TextGenerator`](../../recommendation/services/text_generator.py#L6) — `recommendation/services/text_generator.py`.
+5. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
 
 ### Modul 5: Inheritance
 
 1. [`GeminiClient.generate`](../../recommendation/services/gemini.py#L61) — `recommendation/services/gemini.py`.
 2. [`BootstrapModelForm.__init__`](../../users/forms.py#L11) — `users/forms.py`.
-3. [`MenuItem.save`](../../menu/models.py#L71) — `menu/models.py`.
+3. [`MenuItem.save`](../../menu/models.py#L97) — `menu/models.py`.
 4. [`MenuPhotoForm.__init__`](../../menu/forms.py#L34) — `menu/forms.py`.
 5. [`MenuPhotoWidget.get_context`](../../menu/widgets.py#L12) — `menu/widgets.py`.
 
 ### Modul 6: Polimorfisme dan Abstraksi
 
-1. [`TextGenerator`](../../recommendation/services/text_generator.py#L6) — `recommendation/services/text_generator.py`.
+1. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
 2. [`FakeProvider.generate`](../../recommendation/tests/test_ai_only.py#L31) — `recommendation/tests/test_ai_only.py`.
-3. [`VariantGroup.__str__`](../../menu/models.py#L142) — `menu/models.py`.
-4. [`BudgetConstraint.__eq__`](../../recommendation/services/budget.py#L107) — `recommendation/services/budget.py`.
+3. [`VariantGroup.__str__`](../../menu/models.py#L168) — `menu/models.py`.
+4. [`BudgetConstraint.__eq__`](../../recommendation/services/budget.py#L109) — `recommendation/services/budget.py`.
 5. [`MenuPhotoWidget.get_context`](../../menu/widgets.py#L12) — `menu/widgets.py`.
 
 ### Modul 7: Prinsip SOLID
 
 1. [`MenuSelection.from_ids`](../../menu/selection.py#L44) — `menu/selection.py`.
-2. [`TextGenerator`](../../recommendation/services/text_generator.py#L6) — `recommendation/services/text_generator.py`.
+2. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
 3. [`GeminiClient._generate`](../../recommendation/services/gemini.py#L65) — `recommendation/services/gemini.py`.
 4. [`StaffAccess`](../../users/access.py#L18) — `users/access.py`.
 5. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L45) — `recommendation/services/chatbot.py`.

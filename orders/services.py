@@ -42,9 +42,8 @@ def _pending(order: Order) -> None:
     if not order.is_pending:
         raise ValidationError("Only pending orders can be changed.")
 
-    if timezone.now() >= order.expires_at:
-        order.status = Order.Status.EXPIRED
-        order.save(update_fields=["status", "updated_at"])
+    if order.is_past_expiry:
+        order.mark_expired()
         _audit(order, AuditLog.Action.EXPIRED)
 
         raise ValidationError("Order has expired.")
@@ -64,7 +63,7 @@ def _menu_item(item_id: int) -> MenuItem:
     except MenuItem.DoesNotExist:
         raise ValidationError("Menu item does not exist.")
 
-    if not item.is_active or not item.is_available or not item.category.is_active:
+    if not item.is_orderable:
         raise ValidationError(f"{item.name} is not available.")
 
     return item
@@ -337,10 +336,7 @@ def pay(
 
         change_given = cash_received - amount_due
 
-    order.status = Order.Status.PAID
-    order.paid_at = timezone.now()
-    order.processed_by_cashier = cashier
-    order.save(update_fields=["status", "paid_at", "processed_by_cashier", "updated_at"])
+    order.mark_paid(cashier)
     Payment.objects.create(
         order=order,
         cashier=cashier,
@@ -383,10 +379,7 @@ def process_qr_payment(public_id: str, reference: str = "") -> Order:
     amount_due = recalculate(order)
     payment_reference = reference or f"QRIS-{public_id}-{secrets.token_hex(4).upper()}"
 
-    order.status = Order.Status.PAID
-    order.paid_at = timezone.now()
-    order.processed_by_cashier = None
-    order.save(update_fields=["status", "paid_at", "processed_by_cashier", "updated_at"])
+    order.mark_paid(cashier=None)
 
     Payment.objects.create(
         order=order,
@@ -419,10 +412,7 @@ def process_qr_payment(public_id: str, reference: str = "") -> Order:
 def cancel(public_id: str, cashier: AbstractUser) -> Order:
     order = Order.objects.select_for_update().get(public_id=public_id)
     _pending(order)
-    order.status = Order.Status.CANCELLED
-    order.cancelled_at = timezone.now()
-    order.cancelled_by_cashier = cashier
-    order.save(update_fields=["status", "cancelled_at", "cancelled_by_cashier", "updated_at"])
+    order.mark_cancelled(cashier)
     _audit(order, AuditLog.Action.CANCELLED, cashier)
 
     return order
@@ -438,10 +428,7 @@ def refund(public_id: str, admin: AbstractUser) -> Order:
     if not order.is_paid:
         raise ValidationError("Only paid orders may be refunded.")
 
-    order.status = Order.Status.REFUNDED
-    order.refunded_at = timezone.now()
-    order.refunded_by = admin
-    order.save(update_fields=["status", "refunded_at", "refunded_by", "updated_at"])
+    order.mark_refunded(admin)
     _audit(order, AuditLog.Action.REFUNDED, admin)
 
     return order
@@ -454,8 +441,7 @@ def expire_pending_orders() -> None:
         )
 
         for order in orders:
-            order.status = Order.Status.EXPIRED
-            order.save(update_fields=["status", "updated_at"])
+            order.mark_expired()
             _audit(order, AuditLog.Action.EXPIRED)
 
 
@@ -464,9 +450,8 @@ def expire_order_if_due(public_id: str) -> Order:
     """Materialize expiry for an individual public lookup without waiting for the scheduler."""
     order = Order.objects.select_for_update().get(public_id=public_id)
 
-    if order.status == Order.Status.PENDING and order.expires_at <= timezone.now():
-        order.status = Order.Status.EXPIRED
-        order.save(update_fields=["status", "updated_at"])
+    if order.is_pending and order.is_past_expiry:
+        order.mark_expired()
         _audit(order, AuditLog.Action.EXPIRED)
 
     return order

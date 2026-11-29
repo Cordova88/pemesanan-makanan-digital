@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 _scratch = TemporaryDirectory(prefix='rasakita-audit-tests-')
 SECRET_KEY = 'dummy-test-key-for-isolated-regressions-only-never-for-deployment'
 DEBUG = False
-ALLOWED_HOSTS = ['testserver']
+ALLOWED_HOSTS = ['testserver', 'localhost']  # test_table_workflow checks the localhost QR hint
 INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes',
     'django.contrib.sessions', 'django.contrib.messages', 'django.contrib.staticfiles',

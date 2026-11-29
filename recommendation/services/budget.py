@@ -3,6 +3,8 @@
 from decimal import Decimal, InvalidOperation
 from typing import Self, TypedDict
 
+from .serializable import SessionSerializable
+
 
 class BudgetPayload(TypedDict):
     minimum: str | None
@@ -11,7 +13,7 @@ class BudgetPayload(TypedDict):
     maximum_inclusive: bool
 
 
-class BudgetConstraint:
+class BudgetConstraint(SessionSerializable[BudgetPayload]):
     __slots__ = ("__minimum", "__maximum", "__minimum_inclusive", "__maximum_inclusive")
 
     def __init__(

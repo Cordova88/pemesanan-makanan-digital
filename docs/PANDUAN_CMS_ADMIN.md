@@ -452,7 +452,7 @@ alur CMS/kasir yang telah tersedia.
 
 Nama menu Admin dapat mengikuti pengaturan bahasa dan izin akun yang digunakan.
 
-Referensi teknis untuk pengembang: users/urls.py, users/views.py, users/forms.py,
+Referensi teknis untuk pengembang: users/urls.py, users/views/ (satu modul per area), users/forms.py,
 users/templates/users/, menu/forms.py, menu/admin.py, orders/admin.py, dan orders/services.py.
 Panduan menjalankan: [README](../README.md).
 

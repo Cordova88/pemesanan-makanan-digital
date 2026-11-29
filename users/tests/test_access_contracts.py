@@ -4,7 +4,6 @@ from django.test import TestCase
 
 from orders.permissions import cashier_required
 from ..access import StaffAccess
-from ..views import _cms_user, _home_for, _is_cashier
 
 
 class StaffAccessTests(TestCase):
@@ -23,12 +22,12 @@ class StaffAccessTests(TestCase):
         admin = User.objects.create_user("admin-policy-test", is_staff=True)
         cashier = User.objects.create_user("cashier-policy-test")
         cashier.groups.add(Group.objects.create(name="Cashier"))
-        self.assertTrue(_cms_user(admin))
-        self.assertFalse(_is_cashier(admin))
-        self.assertEqual(_home_for(admin), "staff:dashboard")
-        self.assertFalse(_cms_user(cashier))
-        self.assertTrue(_is_cashier(cashier))
-        self.assertEqual(_home_for(cashier), "kasir:dashboard")
+        self.assertTrue(StaffAccess(admin).can_manage_catalog)
+        self.assertFalse(StaffAccess(admin).is_cashier)
+        self.assertEqual(StaffAccess(admin).home_route, "staff:dashboard")
+        self.assertFalse(StaffAccess(cashier).can_manage_catalog)
+        self.assertTrue(StaffAccess(cashier).is_cashier)
+        self.assertEqual(StaffAccess(cashier).home_route, "kasir:dashboard")
         cashier_required(admin)
         cashier_required(cashier)
 

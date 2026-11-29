@@ -10,6 +10,7 @@ from django.db.models import Q
 
 from .language import TAG_LABELS, tag_label
 from .budget import BudgetConstraint, BudgetPayload
+from .serializable import SessionSerializable
 
 
 class RecommendationMatch:
@@ -77,7 +78,7 @@ class SearchConstraintsPayload(TypedDict, total=False):
     soft_target: str
 
 
-class SearchConstraints:
+class SearchConstraints(SessionSerializable[SearchConstraintsPayload]):
     """Read-only filters for the active search, separate from saved preferences."""
 
     __slots__ = (
@@ -266,11 +267,7 @@ class RecommendationService:
         include_unscored: bool = False,
     ) -> list[RecommendationMatch]:
         items = (
-            MenuItem.objects.filter(
-                is_active=True,
-                is_available=True,
-                category__is_active=True,
-            )
+            MenuItem.objects.orderable()
             .select_related("category")
             .prefetch_related("tags")
         )
@@ -426,12 +423,7 @@ class RecommendationService:
         if 'drink' in required_tags:
             tag_filter |= Q(category__name__iexact='Minuman')
 
-        item_query = MenuItem.objects.filter(
-            tag_filter,
-            is_active=True,
-            is_available=True,
-            category__is_active=True,
-        )
+        item_query = MenuItem.objects.orderable().filter(tag_filter)
 
         if category:
             item_query = item_query.filter(category__name__iexact=category)
@@ -479,12 +471,8 @@ class RecommendationService:
 
     def get_available_match(self, item_id: int) -> RecommendationMatch | None:
         item = (
-            MenuItem.objects.filter(
-                pk=item_id,
-                is_active=True,
-                is_available=True,
-                category__is_active=True,
-            )
+            MenuItem.objects.orderable()
+            .filter(pk=item_id)
             .select_related("category")
             .prefetch_related("tags")
             .first()

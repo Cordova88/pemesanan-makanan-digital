@@ -1,9 +1,10 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 import re
-from types import NotImplementedType
+from types import MappingProxyType, NotImplementedType
 from typing import ClassVar, Self, TypedDict, cast
 
 from .language import IndonesianPriceParser, normalize_text
+from .serializable import SessionSerializable
 
 
 # Distinguish an omitted collection from an explicitly supplied value, as before.
@@ -23,7 +24,7 @@ class PreferencesPayload(TypedDict, total=False):
     follow_up: str | None
 
 
-class Preferences:
+class Preferences(SessionSerializable[PreferencesPayload]):
     """Mutable conversation preferences with independent default collections."""
 
     __match_args__: ClassVar[tuple[str, ...]] = (
@@ -258,6 +259,11 @@ class TagExtractor:
 
     def category_terms(self) -> set[str]:
         return {phrase for phrases in self._category_rules.values() for phrase in phrases}
+
+    @property
+    def aliases(self) -> Mapping[str, tuple[str, ...]]:
+        """Read-only view of tag -> alias phrases (configure_* methods are the only writers)."""
+        return MappingProxyType(self._aliases)
 
     def get_allowed_tags(self) -> set[str]:
         """Return catalog-aware tag names without exposing the alias mapping."""

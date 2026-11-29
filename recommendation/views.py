@@ -12,6 +12,7 @@ from django.views.decorators.cache import never_cache
 
 from cart.services import CartService
 from menu.models import MenuItem
+from menu.payloads import CustomerMenu, money
 from menu.selection import MenuSelection
 
 from .services.chatbot import ChatbotService, ChatbotUnavailable
@@ -40,35 +41,17 @@ def _item(match: RecommendationMatch) -> dict[str, object]:
     return {
         "id": item.id,
         "name": item.name,
-        "image_url": item.image.url if item.image else "",
+        "image_url": item.image_url,
         "category": item.category.name,
         "description": item.description,
-        "price": format(item.price, ".2f"),
-        "minimum_payable": format(minimum, ".2f") if minimum is not None else None,
+        "price": money(item.price),
+        "minimum_payable": money(minimum) if minimum is not None else None,
         "price_basis": "base_price",
         "final_price_confirmed": False,
         "labels": list(match.labels),
         "match_reasons": list(match.match_reasons),
-        "variants": [
-            {
-                "id": group.id,
-                "name": group.name,
-                "required": group.is_required,
-                "options": [
-                    {
-                        "id": option.id,
-                        "name": option.name,
-                        "price_adjustment": format(option.price_adjustment, ".2f"),
-                    }
-                    for option in group.options.filter(is_active=True)
-                ],
-            }
-            for group in item.variant_groups.filter(is_active=True)
-        ],
-        "addons": [
-            {"id": addon.id, "name": addon.name, "price": format(addon.price, ".2f")}
-            for addon in item.allowed_addons.filter(is_active=True, is_available=True)
-        ],
+        "variants": CustomerMenu.variants_of(item),
+        "addons": CustomerMenu.addons_of(item),
     }
 
 

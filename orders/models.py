@@ -3,6 +3,7 @@ from decimal import Decimal
 import secrets
 
 from django.conf import settings
+from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -109,6 +110,34 @@ class Order(models.Model):
     @property
     def is_paid(self) -> bool:
         return self.status == self.Status.PAID
+
+    @property
+    def is_past_expiry(self) -> bool:
+        return timezone.now() >= self.expires_at
+
+    # Status changes. Callers in orders/services.py lock the row, validate and write the audit log.
+    def mark_paid(self, cashier: AbstractUser | None) -> None:
+        """cashier is None when an online QRIS payment completes on its own."""
+        self.status = self.Status.PAID
+        self.paid_at = timezone.now()
+        self.processed_by_cashier = cashier
+        self.save(update_fields=["status", "paid_at", "processed_by_cashier", "updated_at"])
+
+    def mark_cancelled(self, cashier: AbstractUser) -> None:
+        self.status = self.Status.CANCELLED
+        self.cancelled_at = timezone.now()
+        self.cancelled_by_cashier = cashier
+        self.save(update_fields=["status", "cancelled_at", "cancelled_by_cashier", "updated_at"])
+
+    def mark_refunded(self, admin: AbstractUser) -> None:
+        self.status = self.Status.REFUNDED
+        self.refunded_at = timezone.now()
+        self.refunded_by = admin
+        self.save(update_fields=["status", "refunded_at", "refunded_by", "updated_at"])
+
+    def mark_expired(self) -> None:
+        self.status = self.Status.EXPIRED
+        self.save(update_fields=["status", "updated_at"])
 
     def clean(self) -> None:
         from django.core.exceptions import ValidationError

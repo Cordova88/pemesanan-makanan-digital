@@ -1,5 +1,6 @@
 from collections.abc import Callable, Collection
 from django.conf import settings
+from django.contrib.sessions.backends.base import SessionBase
 from django.db import DatabaseError
 import logging
 import json
@@ -9,8 +10,9 @@ from google.genai import types
 
 from menu.models import Category, MenuItem
 
-from recommendation.services.recommendation import SearchConstraints
-from recommendation.services.tag_extractor import Preferences
+from recommendation.services.recommendation import RecommendationService, SearchConstraints
+from recommendation.services.tag_extractor import Preferences, TagExtractor
+from recommendation.services.text_generator import TextGenerator
 from recommendation.services.language import normalize_text
 
 logger = logging.getLogger(__name__)
@@ -107,10 +109,10 @@ class GeminiAssistant:
 
     def __init__(
         self,
-        gemini_client: Any,
-        recommender: Any,
-        tag_extractor: Any,
-        session: Any = None,
+        gemini_client: TextGenerator,
+        recommender: RecommendationService,
+        tag_extractor: TagExtractor,
+        session: SessionBase | None = None,
     ) -> None:
         self.gemini_client = gemini_client
         self.recommender = recommender
@@ -119,7 +121,7 @@ class GeminiAssistant:
 
     @property
     def available(self) -> bool:
-        return bool(getattr(self.gemini_client, "available", False))
+        return self.gemini_client.available
 
     def respond(
         self,
@@ -181,7 +183,7 @@ class GeminiAssistant:
     def _search_menu(self, arguments: object, context: Context) -> ToolResult:
         if not isinstance(arguments, dict):
             return {"ok": False, "error": "Tool arguments must be an object."}
-        allowed_tags = set(self.tag_extractor._aliases)
+        allowed_tags = self.tag_extractor.get_allowed_tags()
         validated_required = self._validated_tags(arguments.get("required_tags"), allowed_tags)
         if validated_required is None:
             return {"ok": False, "error": "Invalid catalog tags."}
@@ -342,7 +344,7 @@ class GeminiAssistant:
         for canonical in allowed:
             alias_map[canonical.casefold()] = canonical
             alias_map[normalize_text(canonical)] = canonical
-        for canonical, aliases in getattr(self.tag_extractor, "_aliases", {}).items():
+        for canonical, aliases in self.tag_extractor.aliases.items():
             if canonical in allowed:
                 for alias in aliases:
                     alias_map[normalize_text(alias)] = canonical
@@ -472,7 +474,7 @@ class GeminiAssistant:
             "name": item.name,
             "category": item.category.name,
             "price": format(item.price, ".2f"),
-            "available": item.is_active and item.is_available and item.category.is_active,
+            "available": item.is_orderable,
             "description": item.description[:500],
             "tags": sorted(tag.name for tag in item.tags.all()),
         }

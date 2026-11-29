@@ -90,9 +90,7 @@ class CartService:
     @staticmethod
     def _validate_selection(menu_item_id: int, variants: list[int], addons: list[int]) -> None:
         try:
-            item = MenuItem.objects.select_related("category").get(
-                pk=menu_item_id, is_active=True, is_available=True, category__is_active=True
-            )
+            item = MenuItem.objects.orderable().select_related("category").get(pk=menu_item_id)
         except MenuItem.DoesNotExist:
             raise ValidationError("Menu tidak tersedia.")
 
@@ -199,9 +197,7 @@ class CartService:
             )
             addons = list(AddOn.objects.filter(pk__in=line["addon_ids"]))
             valid = (
-                item.is_active
-                and item.is_available
-                and item.category.is_active
+                item.is_orderable
                 and len(options) == len(line["variant_ids"])
                 and len(addons) == len(line["addon_ids"])
             )
@@ -214,7 +210,7 @@ class CartService:
                 {
                     **line,
                     "name": item.name,
-                    "image_url": item.image.url if item.image else "",
+                    "image_url": item.image_url,
                     "category": item.category.name,
                     "valid": valid,
                     "unit_price": format(unit_price, ".2f"),

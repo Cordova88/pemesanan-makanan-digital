@@ -77,12 +77,7 @@ class MenuSelection:
             raise ValidationError(incomplete_groups)
 
         addons = list(
-            AddOn.objects.filter(
-                pk__in=addon_ids,
-                is_active=True,
-                is_available=True,
-                menu_items=item,
-            )
+            AddOn.objects.orderable().filter(pk__in=addon_ids, menu_items=item)
         )
 
         if len(addons) != len(set(addon_ids)):
@@ -114,7 +109,7 @@ class MenuSelection:
         the same validator and price property used by carts and orders.
         """
 
-        if not item.is_active or not item.is_available or not item.category.is_active:
+        if not item.is_orderable:
             return None
 
         identifiers = []

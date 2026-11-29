@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from orders.models import Order, Table
-from users.views import _qr_png
+from users.views.tables import _qr_png
 
 
 class CMSTableWorkflowTests(TestCase):
@@ -66,7 +66,7 @@ class CMSTableWorkflowTests(TestCase):
         )
 
     def test_qr_contains_exact_customer_url_and_valid_png_without_creating_order(self):
-        with patch('users.views._qr_png', wraps=_qr_png) as generate:
+        with patch('users.views.tables._qr_png', wraps=_qr_png) as generate:
             response = self.client.get(self.qr)
             generate.assert_called_once_with('http://testserver/?table=' + self.table.token)
 
@@ -115,7 +115,7 @@ class CMSTableWorkflowTests(TestCase):
             self.client.get(self.qr, HTTP_HOST='localhost:8884').context['local_qr_host']
         )
 
-        with patch('users.views._qr_png', side_effect=RuntimeError('QR tidak tersedia.')):
+        with patch('users.views.tables._qr_png', side_effect=RuntimeError('QR tidak tersedia.')):
             self.assertRedirects(self.client.get(self.qr), self.url)
             self.assertEqual(self.client.get(self.download).status_code, 503)
 
