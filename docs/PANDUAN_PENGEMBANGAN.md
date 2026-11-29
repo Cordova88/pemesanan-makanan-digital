@@ -138,7 +138,7 @@ start.ps1                       menjalankan server lokal
 | Percakapan dan batas harga | `recommendation/services/chatbot.py`, `budget.py` |
 | Identitas menu/alias | model `MenuItemAlias`, `menu/models.py` |
 | Filter dan urutan kandidat | `recommendation/services/recommendation.py` |
-| Layanan AI dan batas penggunaan | `recommendation/services/gemini.py`, `services/ai/assistant.py`, `security.py`, `telemetry.py` |
+| Layanan AI dan batas penggunaan | `recommendation/services/gemini.py`, `services/ai/assistant.py`, `services/ai/tools.py`, `security.py`, `telemetry.py` |
 | Kosakata tag dan kategori | `recommendation/services/tag_extractor.py`, `language.py` |
 | Konteks dan penyimpanan chat | `conversation_session.py`, `conversation_store.py` |
 
@@ -290,7 +290,8 @@ Gemini tidak boleh membuat harga, stok, ID menu, atau mengubah keranjang secara 
 
 | Bagian | Tugas |
 |---|---|
-| `GeminiAssistant` | Percakapan, pemanggilan tool katalog, validasi balasan. |
+| `GeminiAssistant` | Percakapan dengan AI dan validasi balasan; memilih tool katalog berdasarkan nama. |
+| `CatalogTool` (`tools.py`) | Satu tool katalog per class: deklarasi untuk AI, pemeriksaan argumen, jawaban dari database. |
 | `RecommendationService` | Katalog, syarat keras, dan urutan kandidat. |
 | `ConversationSession` | Preferensi, pencarian aktif, dan kuota melalui method yang dibatasi. |
 | `conversation_store.py` | Penyimpanan chat bertanda revisi agar permintaan tidak saling menimpa. |

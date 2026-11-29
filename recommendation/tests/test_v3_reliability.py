@@ -11,7 +11,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.contrib.sessions.models import Session
 from django.core import signing
 from django.core.cache import cache
-from django.db import close_old_connections, connections, OperationalError
+from django.db import connections, OperationalError
 from django.test import Client, RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 

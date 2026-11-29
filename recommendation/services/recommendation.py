@@ -6,9 +6,8 @@ from typing import ClassVar, Self, TypedDict
 
 from menu.models import MenuItem
 from menu.selection import MenuSelection
-from django.db.models import Q
 
-from .language import TAG_LABELS, tag_label
+from .language import tag_label
 from .budget import BudgetConstraint, BudgetPayload
 from .serializable import SessionSerializable
 
@@ -245,27 +244,19 @@ class RecommendationService:
     BUDGET_WEIGHT: ClassVar[int] = 3
     AFFORDABLE_PRICE_CEILING: ClassVar[Decimal] = Decimal("15000.00")
     SOFT_EXCLUSION_PENALTY: ClassVar[int] = 2
-    PROTEIN_TAGS: ClassVar[set[str]] = {
-        "chicken",
-        "beef",
-        "seafood",
-        "shrimp",
-        "fish",
-        "egg",
-        "tofu",
-        "tempeh",
-    }
 
     def rank(
         self,
         preferences: Preferences,
+        constraints: SearchConstraints,
         limit: int = 3,
         exclude_ids: Collection[int] | None = None,
-        required_tags: Collection[str] | None = None,
-        constraints: SearchConstraints | None = None,
-        *,
-        include_unscored: bool = False,
     ) -> list[RecommendationMatch]:
+        """Orderable items that pass the constraints, best match first.
+
+        Hard filters: required/excluded tags, budget, max price, category. The score
+        then rewards preferred tags, moods, category and price fit.
+        """
         items = (
             MenuItem.objects.orderable()
             .select_related("category")
@@ -273,20 +264,10 @@ class RecommendationService:
         )
         excluded_ids = set(exclude_ids or [])
 
-        if constraints is not None:
-            required_tags = set(constraints.required_tags)
-            max_price = constraints.max_price
-            category = constraints.category
-            excluded_tags = preferences.excluded_tags | set(constraints.excluded_tags)
-        else:
-            required_tags = (
-                set(required_tags)
-                if required_tags is not None
-                else preferences.tags & self.PROTEIN_TAGS
-            )
-            max_price = preferences.max_price
-            category = preferences.category
-            excluded_tags = preferences.excluded_tags
+        required_tags = set(constraints.required_tags)
+        max_price = constraints.max_price
+        category = constraints.category
+        excluded_tags = preferences.excluded_tags | set(constraints.excluded_tags)
 
         ranked: list[RecommendationMatch] = []
         prices = {}
@@ -310,11 +291,7 @@ class RecommendationService:
             if filter_tags & excluded_tags:
                 continue
 
-            if (
-                constraints is not None
-                and constraints.budget is not None
-                and not constraints.budget.allows(payable)
-            ):
+            if constraints.budget is not None and not constraints.budget.allows(payable):
                 continue
 
             if max_price is not None and payable > max_price:
@@ -337,7 +314,7 @@ class RecommendationService:
             for tag in sorted(item_tags & preferences.tags):
                 score += self.DIRECT_TAG_WEIGHT
 
-                if constraints is None or tag in constraints.required_tags:
+                if tag in constraints.required_tags:
                     reasons.append(tag_label(tag))
 
             for tag in sorted((item_tags & preferences.mood_tags) - preferences.tags):
@@ -351,20 +328,14 @@ class RecommendationService:
                 score += self.CATEGORY_WEIGHT
                 reasons.append("🍽️ Sesuai pilihan makanan")
 
-            if max_price is not None or (
-                constraints is not None and constraints.budget is not None
-            ):
+            if max_price is not None or constraints.budget is not None:
                 score += self.BUDGET_WEIGHT
                 reasons.append("💰 Sesuai batas harga")
             elif preferences.prefer_affordable and payable <= self.AFFORDABLE_PRICE_CEILING:
                 score += self.BUDGET_WEIGHT
                 reasons.append("💰 Ramah di kantong")
 
-            if (
-                score > 0
-                or include_unscored
-                or (constraints is not None and constraints.soft_target is not None)
-            ):
+            if score > 0 or constraints.soft_target is not None:
                 labels = tuple(tag_label(tag) for tag in sorted(item_tags))
                 ranked.append(
                     RecommendationMatch(
@@ -379,7 +350,7 @@ class RecommendationService:
             key=lambda match: (
                 (
                     abs(prices[match.item.pk] - constraints.soft_target)
-                    if constraints is not None and constraints.soft_target is not None
+                    if constraints.soft_target is not None
                     else Decimal(0)
                 ),
                 -match.score,
@@ -389,103 +360,3 @@ class RecommendationService:
         )
 
         return ranked[: max(0, limit)]
-
-    def recommend(
-        self,
-        preferences: Preferences,
-        limit: int = 3,
-        exclude_ids: Collection[int] | None = None,
-    ) -> list[MenuItem]:
-        """Return MenuItems for callers that do not need explanation metadata."""
-
-        return [
-            match.item for match in self.rank(preferences, limit=limit, exclude_ids=exclude_ids)
-        ]
-
-    def find_catalog_matches(
-        self,
-        tags: Collection[str],
-        excluded_tags: Collection[str] | None = None,
-        category: str | None = None,
-        max_price: int | None = None,
-        *,
-        budget: BudgetConstraint | None = None,
-        soft_target: Decimal | None = None,
-    ) -> list[RecommendationMatch]:
-        required_tags = set(tags)
-        excluded_tags = set(excluded_tags or [])
-
-        if not required_tags:
-            return []
-
-        tag_filter = Q(tags__name__in=required_tags)
-
-        if 'drink' in required_tags:
-            tag_filter |= Q(category__name__iexact='Minuman')
-
-        item_query = MenuItem.objects.orderable().filter(tag_filter)
-
-        if category:
-            item_query = item_query.filter(category__name__iexact=category)
-
-        items = item_query.select_related("category").prefetch_related("tags").distinct()
-        matches: list[RecommendationMatch] = []
-        prices = {}
-
-        for item in items:
-            payable = MenuSelection.minimum_payable(item)
-
-            if (
-                payable is None
-                or (max_price is not None and payable > max_price)
-                or (budget is not None and not budget.allows(payable))
-            ):
-                continue
-
-            prices[item.pk] = payable
-            item_tags = {tag.name for tag in item.tags.all()}
-            filter_tags = SearchConstraints.tags_with_category(item_tags, item.category.name)
-
-            if not required_tags.issubset(filter_tags) or filter_tags & excluded_tags:
-                continue
-
-            reasons = tuple(tag_label(tag) for tag in sorted(required_tags))
-            labels = tuple(tag_label(tag) for tag in sorted(item_tags))
-            matches.append(
-                RecommendationMatch(
-                    item=item,
-                    score=0,
-                    match_reasons=reasons,
-                    labels=labels,
-                )
-            )
-
-        return sorted(
-            matches,
-            key=lambda match: (
-                abs(prices[match.item.pk] - soft_target) if soft_target is not None else Decimal(0),
-                prices[match.item.pk],
-                match.item.name.casefold(),
-            ),
-        )
-
-    def get_available_match(self, item_id: int) -> RecommendationMatch | None:
-        item = (
-            MenuItem.objects.orderable()
-            .filter(pk=item_id)
-            .select_related("category")
-            .prefetch_related("tags")
-            .first()
-        )
-
-        if item is None:
-            return None
-
-        labels = tuple(tag_label(tag.name) for tag in item.tags.all())
-
-        return RecommendationMatch(
-            item=item,
-            score=0,
-            match_reasons=(),
-            labels=labels,
-        )

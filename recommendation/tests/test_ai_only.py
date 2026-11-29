@@ -111,6 +111,29 @@ class ChatbotAiOnlyTests(TestCase):
         self.assertIn(ConversationSession.SEARCH_KEY, self.session)
         self.assertIn(ConversationSession.SHOWN_KEY, self.session)
 
+    def test_invalid_excluded_item_names_return_tool_error_instead_of_crashing(self) -> None:
+        provider = FakeProvider(
+            'Oke.',
+            tool_calls=[
+                (
+                    'search_menu',
+                    {
+                        'required_tags': [],
+                        'excluded_tags': [],
+                        'excluded_item_ids': [],
+                        'excluded_item_names': [123],
+                        'category': None,
+                        'max_price': None,
+                        'exclude_shown': False,
+                    },
+                )
+            ],
+        )
+
+        _, results = self.service(provider).assistant.respond('x', {}, lambda: True)
+
+        self.assertEqual(results[0]['result'], {'ok': False, 'error': 'Invalid excluded menu names.'})
+
     def test_empty_message_still_uses_ai_greeting(self) -> None:
         provider = FakeProvider('Selamat datang!')
 

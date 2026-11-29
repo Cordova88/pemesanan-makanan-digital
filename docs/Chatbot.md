@@ -140,7 +140,8 @@ Jangan membaca seluruh file besar sekaligus. Mulailah dari pekerjaan tiap bagian
 | Halaman chatbot | Tempat pelanggan berbicara dan melihat pilihan | [template chatbot](../recommendation/templates/recommendation/chatbot.html) |
 | View | Penerima pesan yang memeriksa bentuk permintaan | [views.py](../recommendation/views.py) |
 | `ChatbotService` | Pengatur alur percakapan | [chatbot.py](../recommendation/services/chatbot.py) |
-| `GeminiAssistant` | Percakapan AI dan permintaan fungsi katalog | [assistant.py](../recommendation/services/ai/assistant.py) |
+| `GeminiAssistant` | Percakapan AI dan pemilihan fungsi katalog berdasarkan nama | [assistant.py](../recommendation/services/ai/assistant.py) |
+| `SearchMenuTool`, `MenuDetailsTool` | Fungsi katalog yang boleh dipanggil AI; masing-masing memeriksa argumennya sendiri | [tools.py](../recommendation/services/ai/tools.py) |
 | `TagExtractor` | Kosakata tag, alias, dan kategori katalog yang boleh dipakai AI | [tag_extractor.py](../recommendation/services/tag_extractor.py) |
 | `RecommendationService` | Memeriksa daftar menu dan mengurutkan hasil | [recommendation.py](../recommendation/services/recommendation.py) |
 | `ConversationSession` | Catatan pilihan dan konteks percakapan | [conversation_session.py](../recommendation/services/conversation_session.py) |
@@ -314,10 +315,14 @@ pemeriksaan katalog.
 ## 9. Apa tepatnya peran Gemini?
 
 Seluruh jawaban berada di [`GeminiAssistant`](../recommendation/services/ai/assistant.py). Ia
-mengirim pesan dan konteks singkat kepada Gemini. AI dapat memanggil:
+mengirim pesan dan konteks singkat kepada Gemini. AI dapat memanggil fungsi katalog berikut,
+masing-masing sebuah class turunan `CatalogTool` di [tools.py](../recommendation/services/ai/tools.py):
 
-- `search_menu`: mencari menu melalui filter dan katalog aplikasi.
-- `get_menu_details`: membaca rincian berdasarkan ID menu.
+- `search_menu` (`SearchMenuTool`): mencari menu melalui filter dan katalog aplikasi.
+- `get_menu_details` (`MenuDetailsTool`): membaca rincian berdasarkan ID menu.
+
+Menambah fungsi baru cukup dengan membuat turunan `CatalogTool` lalu mendaftarkannya di
+`GeminiAssistant.__init__`; cara pemanggilan fungsi tidak perlu diubah.
 
 Satu pesan dapat membutuhkan beberapa permintaan ke layanan AI: meminta pencarian, menerima
 hasil fungsi, lalu menyusun jawaban. `GEMINI_MAX_TOOL_ITERATIONS` membatasi putaran tersebut.
@@ -499,7 +504,8 @@ Urutan membaca yang disarankan:
 1. Template: lihat apa yang dikirim/dilihat pelanggan.
 2. View: temukan penerimaan permintaan dan penyimpanan respons.
 3. `ChatbotService.reply`: lihat alur reset, kuota, dan pemanggilan AI.
-4. `GeminiAssistant`: lihat instruksi sistem, deklarasi fungsi katalog, dan pemeriksaan balasan.
+4. `GeminiAssistant`: lihat instruksi sistem dan pemeriksaan balasan; deklarasi dan aturan setiap
+   fungsi katalog ada di `tools.py`.
 5. Pencarian: temukan syarat yang menggugurkan menu.
 6. Tes terkait: baca contoh perilaku dan batas yang sengaja dijaga.
 

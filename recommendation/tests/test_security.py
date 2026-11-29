@@ -12,11 +12,9 @@ from django.test import Client, RequestFactory, SimpleTestCase, TestCase, overri
 from ..checks import chatbot_deployment_checks
 from ..services.conversation_session import ConversationSession
 from ..services.gemini import GeminiClient
-from ..services.security import ChatInput, ChatInputError, UsageGuard, request_context
+from ..services.security import UsageGuard, request_context
 from ..services.telemetry import token_count
-from ..services.telemetry import provider_event
 from ..services.tag_extractor import Preferences
-from ..services.chatbot import ChatbotService
 from ..views import chat
 
 

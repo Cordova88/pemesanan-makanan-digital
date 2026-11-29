@@ -73,6 +73,50 @@ def _public_active_search(search: SearchConstraintsPayload) -> SearchConstraints
     }
 
 
+def _reply(request_id: str, outcome: str, payload: dict[str, object], status: int = 200) -> JsonResponse:
+    """JSON response tagged with the request id; every chat outcome is logged once here."""
+    response = JsonResponse(payload, status=status)
+    response['X-Request-ID'] = request_id
+    request_event(request_id, outcome, status)
+    return response
+
+
+def _client_nonce(request: HttpRequest) -> str:
+    nonce = request.session.get('chatbot_client_id')
+
+    if isinstance(nonce, str) and len(nonce) == 32:
+        return nonce
+
+    # Existing session cookies give parallel first requests one identity.
+    if request.session.session_key:
+        return UsageGuard.identity('chat-client:' + request.session.session_key)[:32]
+
+    return uuid4().hex
+
+
+def _public_result(service_result: dict[str, object]) -> dict[str, object]:
+    """Chatbot result as the browser sees it: menu cards and readable tag labels."""
+    result = dict(service_result)
+    result["recommendations"] = [_item(item) for item in service_result["recommendations"]]
+    result["preferences"] = _public_preferences(service_result["preferences"])
+
+    if "active_search" in service_result:
+        result["active_search"] = _public_active_search(service_result["active_search"])
+
+    return result
+
+
+def _abandon_turn(request: HttpRequest, turn: ConversationStore | None) -> None:
+    """Keep the provider usage counted, but do not save this turn's conversation changes."""
+    if turn is not None:
+        try:
+            turn.preserve_usage()
+        except Exception:
+            pass  # Shared provider quotas remain authoritative on storage failure.
+
+    request.session.modified = False
+
+
 @never_cache
 @require_POST
 def chat(request: HttpRequest) -> JsonResponse:
@@ -82,16 +126,7 @@ def chat(request: HttpRequest) -> JsonResponse:
 
     try:
         body = ChatInput.from_request(request)
-        nonce = request.session.get('chatbot_client_id')
-
-        if not isinstance(nonce, str) or len(nonce) != 32:
-            # Existing session cookies give parallel first requests one identity.
-            nonce = (
-                UsageGuard.identity('chat-client:' + request.session.session_key)[:32]
-                if request.session.session_key
-                else uuid4().hex
-            )
-
+        nonce = _client_nonce(request)
         guard = UsageGuard()
         session_id = guard.identity(nonce)
         client_id = guard.identity(str(request.META.get('REMOTE_ADDR', 'unknown'))[:128])
@@ -100,25 +135,11 @@ def chat(request: HttpRequest) -> JsonResponse:
         )
 
         if not guard.allow_request(session_id, client_id):
-            response = JsonResponse(
-                {
-                    'error': (
-                        'Layanan sementara belum tersedia.'
-                        if guard.unavailable
-                        else 'Terlalu banyak pesan. Coba lagi sebentar.'
-                    )
-                },
-                status=503 if guard.unavailable else 429,
-            )
+            if guard.unavailable:
+                response = _reply(request_id, 'guard_unavailable', {'error': 'Layanan sementara belum tersedia.'}, 503)
+            else:
+                response = _reply(request_id, 'rate_limited', {'error': 'Terlalu banyak pesan. Coba lagi sebentar.'}, 429)
             response['Retry-After'] = '60'
-            response['X-Request-ID'] = request_id
-
-            request_event(
-                request_id,
-                'guard_unavailable' if guard.unavailable else 'rate_limited',
-                response.status_code,
-            )
-
             return response
 
         request.session['chatbot_client_id'] = nonce
@@ -128,85 +149,36 @@ def chat(request: HttpRequest) -> JsonResponse:
             body.action == 'more',
             body.action,
         )
-        result: dict[str, object] = dict(service_result)
-        result["recommendations"] = [
-            _item(item) for item in service_result["recommendations"]
-        ]
-        result["preferences"] = _public_preferences(service_result["preferences"])
-
-        if "active_search" in service_result:
-            result["active_search"] = _public_active_search(service_result["active_search"])
-
-        revision = turn.commit()
-
+        result = _public_result(service_result)
+        result['revision'] = turn.commit()
         turn.mirror(request.session, enabled=settings.DEBUG)
 
-        result['revision'] = revision
-        response = JsonResponse(result)
-        response['X-Request-ID'] = request_id
-
-        request_event(request_id, 'success', 200)
-
-        return response
+        return _reply(request_id, 'success', result)
 
     except ConversationConflict as error:
         # Do not let SessionMiddleware save a stale main-session mirror.
         request.session.modified = False
-        response = JsonResponse(
+        return _reply(
+            request_id,
+            'revision_conflict',
             {
                 'error': 'Percakapan sudah berubah. Kirim ulang pesan berdasarkan pilihan terbaru.',
                 'revision': error.revision,
             },
-            status=409,
+            409,
         )
-        response['X-Request-ID'] = request_id
-
-        request_event(request_id, 'revision_conflict', 409)
-
-        return response
 
     except ChatInputError as error:
-
-        response = JsonResponse({'error': str(error)}, status=error.status)
-        response['X-Request-ID'] = request_id
-
-        request_event(request_id, 'input_rejected', error.status)
-
-        return response
+        return _reply(request_id, 'input_rejected', {'error': str(error)}, error.status)
 
     except ChatbotUnavailable as error:
-        if turn is not None:
-            try:
-                turn.preserve_usage()
-            except Exception:
-                pass  # Shared provider quotas remain authoritative on storage failure.
-
-        request.session.modified = False
-
-        response = JsonResponse({'error': str(error)}, status=503)
-        response['X-Request-ID'] = request_id
-
-        request_event(request_id, 'ai_unavailable', 503)
-
-        return response
+        _abandon_turn(request, turn)
+        return _reply(request_id, 'ai_unavailable', {'error': str(error)}, 503)
 
     except Exception:
-        if turn is not None:
-            try:
-                turn.preserve_usage()
-            except Exception:
-                pass  # Shared provider quotas remain authoritative on storage failure.
-
-        request.session.modified = False
-
+        _abandon_turn(request, turn)
         logger.warning('Chatbot request failed (request_id=%s)', request_id)
-
-        response = JsonResponse({'error': 'Layanan sementara belum tersedia.'}, status=503)
-        response['X-Request-ID'] = request_id
-
-        request_event(request_id, 'internal_error', 503)
-
-        return response
+        return _reply(request_id, 'internal_error', {'error': 'Layanan sementara belum tersedia.'}, 503)
 
     finally:
         if context_token is not None:

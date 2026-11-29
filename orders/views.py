@@ -251,22 +251,26 @@ def qr_payment(request: HttpRequest, public_id: str) -> HttpResponse:
             },
         )
     except Order.DoesNotExist:
-        if wants_json:
-            return JsonResponse({"error": "Order not found."}, status=404)
-        return render(
-            request,
-            "orders/payment_error.html",
-            {"error": "Pesanan tidak ditemukan.", "public_id": public_id},
-            status=404,
-        )
+        return _qr_payment_error(request, public_id, wants_json, "Order not found.", "Pesanan tidak ditemukan.", 404)
     except ValidationError as exc:
-        msg = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
-        if wants_json:
-            return JsonResponse({"error": msg}, status=400)
-        return render(
-            request,
-            "orders/payment_error.html",
-            {"error": msg, "public_id": public_id},
-            status=400,
-        )
+        message = "; ".join(exc.messages)
+        return _qr_payment_error(request, public_id, wants_json, message, message, 400)
+
+
+def _qr_payment_error(
+    request: HttpRequest,
+    public_id: str,
+    wants_json: bool,
+    api_message: str,
+    page_message: str,
+    status: int,
+) -> HttpResponse:
+    if wants_json:
+        return JsonResponse({"error": api_message}, status=status)
+    return render(
+        request,
+        "orders/payment_error.html",
+        {"error": page_message, "public_id": public_id},
+        status=status,
+    )
 

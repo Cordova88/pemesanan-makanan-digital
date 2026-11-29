@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 from menu.models import Category, MenuItem
 from orders.models import AuditLog, Order, Payment, Table
-from orders.services import cancel, create_order, process_qr_payment
+from orders.services import create_order, process_qr_payment
 
 
 class FakeOnlinePaymentGatewayTests(TestCase):

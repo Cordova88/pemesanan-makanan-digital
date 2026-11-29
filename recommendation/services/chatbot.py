@@ -41,6 +41,10 @@ class ChatbotService:
         'Maaf, Chatbot belum tersedia sekarang ini. Silakan coba lagi nanti.'
     )
     RESET_PHRASES: ClassVar[set[str]] = {'reset', 'mulai lagi', 'mulai dari awal'}
+    MORE_QUICK_REPLIES: ClassVar[tuple[dict[str, str], ...]] = (
+        {'label': '🔄 Cari Menu Lain', 'value': 'Cari menu lain', 'action': 'more'},
+        {'label': '🔄 Mulai Lagi', 'value': 'mulai lagi', 'action': 'reset'},
+    )
 
     def __init__(
         self,
@@ -50,7 +54,20 @@ class ChatbotService:
     ) -> None:
         self.session: SessionBase = session
         self._state: ConversationSession = ConversationSession(session)
-        self.tag_extractor: TagExtractor = TagExtractor()
+        self.tag_extractor: TagExtractor = self._catalog_tag_extractor()
+        self.gemini_client: TextGenerator = (
+            GeminiClient() if gemini_client is None else gemini_client
+        )
+        self.assistant: GeminiAssistant = GeminiAssistant(
+            self.gemini_client,
+            RecommendationService(),
+            self.tag_extractor,
+            session=self.session,
+        )
+
+    @staticmethod
+    def _catalog_tag_extractor() -> TagExtractor:
+        """Tags of items customers can see, plus the aliases staff added in the CMS."""
         catalog_tags = (
             MenuTag.objects.filter(
                 menu_items__is_active=True,
@@ -68,32 +85,15 @@ class ChatbotService:
             .values_list('name', 'aliases__phrase')
             .distinct()
         )
-        self.tag_extractor.configure_catalog_tags(catalog_tags, catalog_aliases)
-        self.recommender: RecommendationService = RecommendationService()
-        self.gemini_client: TextGenerator = (
-            GeminiClient() if gemini_client is None else gemini_client
-        )
-        self.assistant: GeminiAssistant = GeminiAssistant(
-            self.gemini_client,
-            self.recommender,
-            self.tag_extractor,
-            session=self.session,
-        )
+        extractor = TagExtractor()
+        extractor.configure_catalog_tags(catalog_tags, catalog_aliases)
+        return extractor
 
     def reset(self) -> None:
         self._state.reset()
 
     def _consume_gemini_budget(self) -> bool:
         return self._state.consume_gemini_call(settings.GEMINI_MAX_CALLS_PER_SESSION)
-
-    def _preferences(self) -> Preferences:
-        return self._state.load_preferences()
-
-    def _save_preferences(self, preferences: Preferences, state: str) -> None:
-        self._state.save_preferences(preferences, state)
-
-    def _search_constraints(self) -> SearchConstraints:
-        return self._state.load_constraints()
 
     def _response_preferences(
         self,
@@ -123,7 +123,7 @@ class ChatbotService:
                 'moods': sorted(state.get('moods', [])),
                 'prefer_affordable': state.get('prefer_affordable', False),
             },
-            'active_search': self._search_constraints().to_dict(),
+            'active_search': self._state.load_constraints().to_dict(),
             'shown_ids': list(self.session.get(self.SHOWN_KEY, [])),
             'last_recommendation_ids': list(state.get('last_recommendations', [])),
             'last_question': state.get(
@@ -160,28 +160,8 @@ class ChatbotService:
             constraints = SearchConstraints.from_dict(
                 cast(SearchConstraintsPayload, constraints_data)
             )
-            preferences = self._preferences()
-            preferences.tags.update(constraints.required_tags)
-            preferences.tags.difference_update(constraints.excluded_tags)
-            preferences.excluded_tags.update(constraints.excluded_tags)
-            preferences.max_price = constraints.max_price
-            preferences.category = constraints.category
-            if context.get('prefer_affordable') or self.tag_extractor.price_parser.prefers_affordable(
-                message
-            ):
-                preferences.prefer_affordable = True
-            self.session[self.SEARCH_KEY] = constraints.to_dict()
-            self.session['recommendation_required_tags'] = sorted(
-                constraints.required_tags
-            )
-            ids = [match.item.id for match in matches]
-            self.session[self.SHOWN_KEY] = ids
-            self.session['last_recommendations'] = ids
-            self.session['shown_recommendation_ids'] = ids
-            self.session[self.LAST_RESULT_EMPTY_KEY] = False
             state = 'RECOMMENDING'
-            self._save_preferences(preferences, state)
-            self.session.modified = True
+            preferences = self._remember_search(constraints, matches, message, context, state)
 
             return {
                 'message': response,
@@ -189,18 +169,7 @@ class ChatbotService:
                 'preferences': self._response_preferences(preferences, state),
                 'active_search': constraints.to_dict(),
                 'recommendations': matches,
-                'quick_replies': [
-                    {
-                        'label': '🔄 Cari Menu Lain',
-                        'value': 'Cari menu lain',
-                        'action': 'more',
-                    },
-                    {
-                        'label': '🔄 Mulai Lagi',
-                        'value': 'mulai lagi',
-                        'action': 'reset',
-                    },
-                ],
+                'quick_replies': [dict(reply) for reply in self.MORE_QUICK_REPLIES],
             }
 
         self.session.modified = True
@@ -208,10 +177,41 @@ class ChatbotService:
         return {
             'message': response,
             'state': state,
-            'preferences': self._response_preferences(self._preferences(), state),
+            'preferences': self._response_preferences(self._state.load_preferences(), state),
             'recommendations': [],
             'quick_replies': [],
         }
+
+    def _remember_search(
+        self,
+        constraints: SearchConstraints,
+        matches: list[RecommendationMatch],
+        message: str,
+        context: dict[str, object],
+        state: str,
+    ) -> Preferences:
+        """Fold the AI's search into the saved preferences and record what was shown."""
+        preferences = self._state.load_preferences()
+        preferences.tags.update(constraints.required_tags)
+        preferences.tags.difference_update(constraints.excluded_tags)
+        preferences.excluded_tags.update(constraints.excluded_tags)
+        preferences.max_price = constraints.max_price
+        preferences.category = constraints.category
+        if context.get('prefer_affordable') or self.tag_extractor.price_parser.prefers_affordable(
+            message
+        ):
+            preferences.prefer_affordable = True
+        self.session[self.SEARCH_KEY] = constraints.to_dict()
+        self.session['recommendation_required_tags'] = sorted(constraints.required_tags)
+        ids = [match.item.id for match in matches]
+        self.session[self.SHOWN_KEY] = ids
+        self.session['last_recommendations'] = ids
+        self.session['shown_recommendation_ids'] = ids
+        self.session[self.LAST_RESULT_EMPTY_KEY] = False
+        self._state.save_preferences(preferences, state)
+        self.session.modified = True
+
+        return preferences
 
     def reply(
         self,

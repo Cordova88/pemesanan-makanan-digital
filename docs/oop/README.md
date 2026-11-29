@@ -88,20 +88,20 @@ katalog yang wajib ada di setiap laptop.
 2. [`BudgetConstraint`](../../recommendation/services/budget.py#L55) — `recommendation/services/budget.py`.
 3. [`CartService`](../../cart/services.py#L25) — `cart/services.py`.
 4. [`StaffAccess`](../../users/access.py#L18) — `users/access.py`.
-5. [`MenuSelection`](../../menu/selection.py#L34) — `menu/selection.py`.
+5. [`MenuSelection`](../../menu/selection.py#L13) — `menu/selection.py`.
 
 ### Modul 2: Atribut dan Method
 
 1. [`CartService`](../../cart/services.py#L20) — `cart/services.py`.
 2. [`BudgetConstraint.from_dict`](../../recommendation/services/budget.py#L83) — `recommendation/services/budget.py`.
 3. [`MenuItemAlias.normalize_phrase`](../../menu/models.py#L132) — `menu/models.py`.
-4. [`MenuSelection.unit_price`](../../menu/selection.py#L96) — `menu/selection.py`.
+4. [`MenuSelection.unit_price`](../../menu/selection.py#L75) — `menu/selection.py`.
 5. [`GeminiClient.available`](../../recommendation/services/gemini.py#L29) — `recommendation/services/gemini.py`.
 
 ### Modul 3: Enkapsulasi
 
 1. [`BudgetConstraint`](../../recommendation/services/budget.py#L19) — `recommendation/services/budget.py`.
-2. [`MenuSelection`](../../menu/selection.py#L92) — `menu/selection.py`.
+2. [`MenuSelection`](../../menu/selection.py#L71) — `menu/selection.py`.
 3. [`CartService.add_item`](../../cart/services.py#L36) — `cart/services.py`.
 4. [`StaffAccess`](../../users/access.py#L10) — `users/access.py`.
 5. [`ConversationSession.reset`](../../recommendation/services/conversation_session.py#L123) — `recommendation/services/conversation_session.py`.
@@ -110,8 +110,8 @@ katalog yang wajib ada di setiap laptop.
 
 1. [`MenuItem`](../../menu/models.py#L81) — `menu/models.py`.
 2. [`OrderItem`](../../orders/models.py#L164) — `orders/models.py`.
-3. [`MenuSelection.__init__`](../../menu/selection.py#L34) — `menu/selection.py`.
-4. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L45) — `recommendation/services/chatbot.py`.
+3. [`MenuSelection.__init__`](../../menu/selection.py#L13) — `menu/selection.py`.
+4. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L49) — `recommendation/services/chatbot.py`.
 5. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
 
 ### Modul 5: Inheritance
@@ -132,11 +132,11 @@ katalog yang wajib ada di setiap laptop.
 
 ### Modul 7: Prinsip SOLID
 
-1. [`MenuSelection.from_ids`](../../menu/selection.py#L44) — `menu/selection.py`.
+1. [`MenuSelection.from_ids`](../../menu/selection.py#L23) — `menu/selection.py`.
 2. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
 3. [`GeminiClient._generate`](../../recommendation/services/gemini.py#L65) — `recommendation/services/gemini.py`.
 4. [`StaffAccess`](../../users/access.py#L18) — `users/access.py`.
-5. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L45) — `recommendation/services/chatbot.py`.
+5. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L49) — `recommendation/services/chatbot.py`.
 
 
 ## Menghubungkan konsep dengan tindakan pengguna

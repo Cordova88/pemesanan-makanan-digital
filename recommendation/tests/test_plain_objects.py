@@ -137,12 +137,8 @@ class PreferencesContractTests(SimpleTestCase):
         restored.tags.add("noodle")
         self.assertNotIn("noodle", preferences.tags)
 
-    def test_positive_tags_are_a_copy_and_value_stays_mutable_unhashable(self) -> None:
+    def test_preferences_stay_mutable_and_unhashable(self) -> None:
         preferences = Preferences(tags={"rice"}, mood_tags={"warm"})
-        positive = preferences.all_positive_tags
-        self.assertEqual(positive, {"rice", "warm"})
-        positive.clear()
-        self.assertEqual(preferences.tags, {"rice"})
         preferences.max_price = 15000
         self.assertEqual(preferences.max_price, 15000)
         self.assertEqual(preferences, deepcopy(preferences))

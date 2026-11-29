@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 
-from menu.models import Category, MenuItem, MenuTag
+from menu.models import Category, MenuItem
 from ..services.recommendation import RecommendationMatch
 from ..services.response_types import ChatbotResponse, QuickReply
 from ..services.tag_extractor import Preferences

@@ -2,7 +2,6 @@ from django.test import TestCase
 
 # Create your tests here.
 from django.contrib.auth.models import Group, User
-from django.test import TestCase
 from django.urls import reverse
 
 from orders.models import Order
