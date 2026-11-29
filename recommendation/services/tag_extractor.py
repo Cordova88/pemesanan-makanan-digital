@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 import re
 from types import MappingProxyType, NotImplementedType
@@ -7,7 +8,7 @@ from .language import IndonesianPriceParser, normalize_text
 from .serializable import SessionSerializable
 
 
-# Distinguish an omitted collection from an explicitly supplied value, as before.
+# Distinguish an omitted collection from an explicitly supplied value (even None).
 _COLLECTION_DEFAULT: object = object()
 
 
@@ -50,18 +51,19 @@ class Preferences(SessionSerializable[PreferencesPayload]):
         prefer_affordable: bool = False,
         moods: set[str] = cast(set[str], _COLLECTION_DEFAULT),
     ) -> None:
-        self.tags: set[str] = set() if tags is _COLLECTION_DEFAULT else tags
+        # A given set is kept as-is (callers may share it); omitted ones get a fresh set.
+        self.tags: set[str] = self._fresh_if_omitted(tags)
         self.max_price: int | None = max_price
-        self.mood_tags: set[str] = set() if mood_tags is _COLLECTION_DEFAULT else mood_tags
-        self.excluded_tags: set[str] = (
-            set() if excluded_tags is _COLLECTION_DEFAULT else excluded_tags
-        )
-        self.soft_excluded_tags: set[str] = (
-            set() if soft_excluded_tags is _COLLECTION_DEFAULT else soft_excluded_tags
-        )
+        self.mood_tags: set[str] = self._fresh_if_omitted(mood_tags)
+        self.excluded_tags: set[str] = self._fresh_if_omitted(excluded_tags)
+        self.soft_excluded_tags: set[str] = self._fresh_if_omitted(soft_excluded_tags)
         self.category: str | None = category
         self.prefer_affordable: bool = prefer_affordable
-        self.moods: set[str] = set() if moods is _COLLECTION_DEFAULT else moods
+        self.moods: set[str] = self._fresh_if_omitted(moods)
+
+    @staticmethod
+    def _fresh_if_omitted(value: set[str]) -> set[str]:
+        return set() if value is _COLLECTION_DEFAULT else value
 
     def __eq__(self, other: object) -> bool | NotImplementedType:
         if not isinstance(other, Preferences) or type(self) is not type(other):
@@ -107,9 +109,10 @@ class Preferences(SessionSerializable[PreferencesPayload]):
 
 
 class TagExtractor:
-    """Extract direct food preferences and explicit dislikes from Indonesian text."""
+    """Tag vocabulary the AI may use: built-in Indonesian aliases plus the catalog's own tags."""
 
-    ALIASES: ClassVar[dict[str, tuple[str, ...]]] = {
+    # Read-only so no request can change the shared built-in vocabulary.
+    ALIASES: ClassVar[Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "spicy": (
             "pedas",
             "sambal",
@@ -187,7 +190,7 @@ class TagExtractor:
         "dinner": ("makan malam",),
         "sharing": ("berbagi", "buat rame-rame", "untuk rame-rame"),
         "solo": ("sendirian", "porsi sendiri"),
-    }
+    })
 
     def __init__(self) -> None:
         self.price_parser: IndonesianPriceParser = IndonesianPriceParser()
@@ -212,10 +215,10 @@ class TagExtractor:
         catalog_aliases: Iterable[tuple[str, str]] = (),
     ) -> None:
         """Add current database tags and CMS-managed aliases."""
-        aliases_by_tag: dict[str, set[str]] = {}
+        aliases_by_tag: defaultdict[str, set[str]] = defaultdict(set)
 
         for tag_name, phrase in catalog_aliases:
-            aliases_by_tag.setdefault(tag_name, set()).add(phrase)
+            aliases_by_tag[tag_name].add(phrase)
 
         for name, display_name in catalog_tags:
             aliases = set(self._aliases.get(name, ()))

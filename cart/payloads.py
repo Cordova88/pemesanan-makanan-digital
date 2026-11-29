@@ -19,6 +19,11 @@ class CartUpdatePayload(TypedDict, total=False):
     note: str
 
 
+class CartChoice(TypedDict):
+    id: int
+    name: str
+
+
 class RenderedCartLine(CartLine, total=False):
     name: str
     image_url: str
@@ -27,5 +32,5 @@ class RenderedCartLine(CartLine, total=False):
     error: str
     unit_price: str
     line_total: str
-    variants: list[dict[str, object]]
-    addons: list[dict[str, object]]
+    variants: list[CartChoice]
+    addons: list[CartChoice]

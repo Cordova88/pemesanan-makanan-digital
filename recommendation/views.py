@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Mapping
 from typing import cast
 from uuid import uuid4
 
@@ -19,6 +20,7 @@ from .services.chatbot import ChatbotService, ChatbotUnavailable
 from .services.conversation_store import ConversationStore, ConversationConflict
 from .services.language import tag_label
 from .services.recommendation import RecommendationMatch, SearchConstraintsPayload
+from .services.response_types import ChatbotResponse, ChatReply, RecommendationCard
 from .services.tag_extractor import PreferencesPayload
 from .services.security import ChatInput, ChatInputError, UsageGuard, request_context
 from .services.telemetry import request_event
@@ -35,7 +37,7 @@ def _body(request: HttpRequest) -> dict[str, object]:
     return cast(dict[str, object], body)
 
 
-def _item(match: RecommendationMatch) -> dict[str, object]:
+def _item(match: RecommendationMatch) -> RecommendationCard:
     item = match.item
     minimum = MenuSelection.minimum_payable(item)
     return {
@@ -73,7 +75,7 @@ def _public_active_search(search: SearchConstraintsPayload) -> SearchConstraints
     }
 
 
-def _reply(request_id: str, outcome: str, payload: dict[str, object], status: int = 200) -> JsonResponse:
+def _reply(request_id: str, outcome: str, payload: Mapping[str, object], status: int = 200) -> JsonResponse:
     """JSON response tagged with the request id; every chat outcome is logged once here."""
     response = JsonResponse(payload, status=status)
     response['X-Request-ID'] = request_id
@@ -94,11 +96,15 @@ def _client_nonce(request: HttpRequest) -> str:
     return uuid4().hex
 
 
-def _public_result(service_result: dict[str, object]) -> dict[str, object]:
+def _public_result(service_result: ChatbotResponse) -> ChatReply:
     """Chatbot result as the browser sees it: menu cards and readable tag labels."""
-    result = dict(service_result)
-    result["recommendations"] = [_item(item) for item in service_result["recommendations"]]
-    result["preferences"] = _public_preferences(service_result["preferences"])
+    result: ChatReply = {
+        "message": service_result["message"],
+        "state": service_result["state"],
+        "preferences": _public_preferences(service_result["preferences"]),
+        "recommendations": [_item(match) for match in service_result["recommendations"]],
+        "quick_replies": service_result["quick_replies"],
+    }
 
     if "active_search" in service_result:
         result["active_search"] = _public_active_search(service_result["active_search"])

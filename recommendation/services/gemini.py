@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import os
 from time import perf_counter
 from typing import override
@@ -8,7 +8,7 @@ import httpx
 from google import genai
 from google.genai import errors, types
 
-from .text_generator import TextGenerator
+from .text_generator import TextGenerator, ToolCall, ToolHandler
 from .security import UsageGuard
 from .telemetry import ProviderEvent, provider_event, provider_failure_event
 
@@ -136,11 +136,11 @@ class GeminiClient(TextGenerator):
         self,
         message: str,
         system_instruction: str,
-        tool_declarations: list,
-        tool_handler: Callable,
-        before_request: Callable,
+        tool_declarations: Sequence[object],
+        tool_handler: ToolHandler,
+        before_request: Callable[[], bool],
         max_iterations: int = 4,
-    ) -> tuple[str | None, list]:
+    ) -> tuple[str | None, list[ToolCall]]:
         if self.client is None or not getattr(settings, 'GEMINI_ENABLED', False):
             return None, []
 
@@ -158,7 +158,7 @@ class GeminiClient(TextGenerator):
             temperature=0.7,
             max_output_tokens=600,
         )
-        tool_results = []
+        tool_results: list[ToolCall] = []
         for _ in range(max(1, max_iterations)):
             if before_request and not before_request():
                 return None, tool_results

@@ -40,7 +40,7 @@ class ChatbotService:
     UNAVAILABLE_MESSAGE: ClassVar[str] = (
         'Maaf, Chatbot belum tersedia sekarang ini. Silakan coba lagi nanti.'
     )
-    RESET_PHRASES: ClassVar[set[str]] = {'reset', 'mulai lagi', 'mulai dari awal'}
+    RESET_PHRASES: ClassVar[frozenset[str]] = frozenset({'reset', 'mulai lagi', 'mulai dari awal'})
     MORE_QUICK_REPLIES: ClassVar[tuple[dict[str, str], ...]] = (
         {'label': '🔄 Cari Menu Lain', 'value': 'Cari menu lain', 'action': 'more'},
         {'label': '🔄 Mulai Lagi', 'value': 'mulai lagi', 'action': 'reset'},

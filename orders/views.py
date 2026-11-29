@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_POST
 from cart.services import CartService
 from menu.payloads import money
 from .models import Order, Table
+from .payloads import OrderPayload, PaymentPayload
 from .permissions import cashier_required
 from .services import (
     cancel,
@@ -28,8 +29,8 @@ def _body(request: HttpRequest) -> dict[str, object]:
     return json.loads(request.body or "{}")
 
 
-def _order(order: Order) -> dict[str, object]:
-    payment_info = None
+def _order(order: Order) -> OrderPayload:
+    payment_info: PaymentPayload | None = None
     if hasattr(order, "payment"):  # False until the order is paid (reverse one-to-one)
         payment_info = {
             "method": order.payment.method,

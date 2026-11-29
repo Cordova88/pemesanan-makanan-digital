@@ -112,7 +112,7 @@ katalog yang wajib ada di setiap laptop.
 2. [`OrderItem`](../../orders/models.py#L164) — `orders/models.py`.
 3. [`MenuSelection.__init__`](../../menu/selection.py#L13) — `menu/selection.py`.
 4. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L49) — `recommendation/services/chatbot.py`.
-5. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
+5. [`TextGenerator`](../../recommendation/services/text_generator.py#L21) — `recommendation/services/text_generator.py`.
 
 ### Modul 5: Inheritance
 
@@ -124,7 +124,7 @@ katalog yang wajib ada di setiap laptop.
 
 ### Modul 6: Polimorfisme dan Abstraksi
 
-1. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
+1. [`TextGenerator`](../../recommendation/services/text_generator.py#L21) — `recommendation/services/text_generator.py`.
 2. [`FakeProvider.generate`](../../recommendation/tests/test_ai_only.py#L31) — `recommendation/tests/test_ai_only.py`.
 3. [`VariantGroup.__str__`](../../menu/models.py#L168) — `menu/models.py`.
 4. [`BudgetConstraint.__eq__`](../../recommendation/services/budget.py#L109) — `recommendation/services/budget.py`.
@@ -133,7 +133,7 @@ katalog yang wajib ada di setiap laptop.
 ### Modul 7: Prinsip SOLID
 
 1. [`MenuSelection.from_ids`](../../menu/selection.py#L23) — `menu/selection.py`.
-2. [`TextGenerator`](../../recommendation/services/text_generator.py#L7) — `recommendation/services/text_generator.py`.
+2. [`TextGenerator`](../../recommendation/services/text_generator.py#L21) — `recommendation/services/text_generator.py`.
 3. [`GeminiClient._generate`](../../recommendation/services/gemini.py#L65) — `recommendation/services/gemini.py`.
 4. [`StaffAccess`](../../users/access.py#L18) — `users/access.py`.
 5. [`ChatbotService.__init__`](../../recommendation/services/chatbot.py#L49) — `recommendation/services/chatbot.py`.

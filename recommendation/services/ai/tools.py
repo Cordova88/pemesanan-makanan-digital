@@ -1,9 +1,9 @@
 """Catalog tools the AI may call. Each tool validates its own arguments and answers from the database."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Hashable
 import logging
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TypedDict, TypeVar
 
 from django.contrib.sessions.backends.base import SessionBase
 from google.genai import types
@@ -16,18 +16,56 @@ from recommendation.services.recommendation import (
     SearchConstraints,
 )
 from recommendation.services.tag_extractor import Preferences, TagExtractor
+from recommendation.services.text_generator import ToolResult
 
 logger = logging.getLogger(__name__)
 
+# Conversation state shared with the AI prompt; free-form JSON by design.
 Context = dict[str, Any]
-ToolResult = dict[str, Any]
+T = TypeVar("T")
 
 
 def _error(message: str) -> ToolResult:
     return {"ok": False, "error": message}
 
 
-def item_facts(item: MenuItem) -> dict[str, Any]:
+def unique_list(
+    value: object,
+    *,
+    limit: int,
+    is_valid: Callable[[object], bool],
+    key: Callable[[T], Hashable] = lambda item: item,
+) -> list[T] | None:
+    """``value`` if it is a list of at most ``limit`` valid items with no duplicates, else None.
+
+    Duplicates are compared by ``key`` (e.g. normalised text), which only runs on valid items.
+    """
+    if not isinstance(value, list) or len(value) > limit or not all(is_valid(item) for item in value):
+        return None
+    if len({key(item) for item in value}) != len(value):
+        return None
+    return value
+
+
+def is_positive_id(value: object) -> bool:
+    return type(value) is int and value > 0  # bool is rejected on purpose
+
+
+def is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(normalize_text(value))
+
+
+class ItemFacts(TypedDict):
+    id: int
+    name: str
+    category: str
+    price: str
+    available: bool
+    description: str
+    tags: list[str]
+
+
+def item_facts(item: MenuItem) -> ItemFacts:
     """What the AI may say about an item; prices stay strings so nothing is rounded."""
     return {
         "id": item.pk,
@@ -70,13 +108,12 @@ class MenuDetailsTool(CatalogTool):
     )
 
     def run(self, arguments: object, context: Context) -> ToolResult:
-        item_ids = arguments.get("item_ids") if isinstance(arguments, dict) else None
-        if (
-            not isinstance(item_ids, list)
-            or len(item_ids) > 5
-            or any(type(item_id) is not int or item_id <= 0 for item_id in item_ids)
-            or len(item_ids) != len(set(item_ids))
-        ):
+        item_ids: list[int] | None = unique_list(
+            arguments.get("item_ids") if isinstance(arguments, dict) else None,
+            limit=5,
+            is_valid=is_positive_id,
+        )
+        if item_ids is None:
             return _error("Invalid menu item IDs.")
         items = MenuItem.objects.filter(pk__in=item_ids).select_related("category").prefetch_related("tags")
         by_id = {item.pk: item_facts(item) for item in items}
@@ -339,7 +376,7 @@ class SearchMenuTool(CatalogTool):
         if not isinstance(value, list) or len(value) > 8:
             return None
         alias_map = self._get_tag_alias_map(allowed)
-        resolved = []
+        resolved: dict[str, None] = {}  # insertion-ordered set: first mention wins
         prefer_affordable = False
         for tag in value:
             if not isinstance(tag, str) or not tag.strip():
@@ -350,14 +387,12 @@ class SearchMenuTool(CatalogTool):
                 continue
             canonical = alias_map.get(norm) or alias_map.get(tag.strip().casefold())
             if canonical and canonical in allowed:
-                if canonical not in resolved:
-                    resolved.append(canonical)
+                resolved[canonical] = None
             elif tag in allowed:
-                if tag not in resolved:
-                    resolved.append(tag)
+                resolved[tag] = None
             else:
                 return None
-        return resolved, prefer_affordable
+        return list(resolved), prefer_affordable
 
     def _validated_exclusions(
         self,
@@ -365,55 +400,35 @@ class SearchMenuTool(CatalogTool):
         allowed: Collection[str],
     ) -> tuple[list[str] | None, list[str]]:
         """(excluded tags, leftover words treated as menu names); tags are None if invalid."""
-        if (
-            not isinstance(value, list)
-            or len(value) > 8
-            or any(not isinstance(item, str) or not normalize_text(item) for item in value)
-            or len({normalize_text(item) for item in value}) != len(value)
-        ):
+        words: list[str] | None = unique_list(value, limit=8, is_valid=is_text, key=normalize_text)
+        if words is None:
             return None, []
         alias_map = self._get_tag_alias_map(allowed)
-        tags = []
-        names = []
-        for item in value:
+        tags: dict[str, None] = {}  # insertion-ordered set
+        names: list[str] = []
+        for item in words:
             norm = normalize_text(item)
             canonical = alias_map.get(norm) or alias_map.get(item.strip().casefold())
             if canonical and canonical in allowed:
-                if canonical not in tags:
-                    tags.append(canonical)
+                tags[canonical] = None
             elif item in allowed:
-                if item not in tags:
-                    tags.append(item)
+                tags[item] = None
             else:
                 names.append(item)
-        return tags, names
+        return list(tags), names
 
     @staticmethod
     def _validated_item_ids(value: object) -> list[int] | None:
-        if (
-            not isinstance(value, list)
-            or len(value) > 8
-            or any(type(item_id) is not int or item_id <= 0 for item_id in value)
-            or len(value) != len(set(value))
-        ):
-            return None
-        return value
+        return unique_list(value, limit=8, is_valid=is_positive_id)
 
     @staticmethod
     def _validated_item_names(value: object) -> list[str] | None:
-        if (
-            not isinstance(value, list)
-            or len(value) > 8
-            or any(
-                not isinstance(name, str)
-                or not normalize_text(name)
-                or len(name) > 120
-                for name in value
-            )
-            or len({normalize_text(name) for name in value}) != len(value)
-        ):
-            return None
-        return value
+        return unique_list(
+            value,
+            limit=8,
+            is_valid=lambda name: is_text(name) and len(name) <= 120,
+            key=normalize_text,
+        )
 
     @staticmethod
     def _resolve_excluded_item_names(names: Collection[str]) -> set[int] | None:

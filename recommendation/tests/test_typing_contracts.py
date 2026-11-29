@@ -10,7 +10,9 @@ from django.test import SimpleTestCase, TestCase
 
 from menu.models import Category, MenuItem
 from ..services.recommendation import RecommendationMatch
-from ..services.response_types import ChatbotResponse, QuickReply
+from ..services.ai.tools import is_positive_id, is_text, unique_list
+from ..services.language import normalize_text
+from ..services.response_types import ChatbotResponse, ChatReply, QuickReply, RecommendationCard
 from ..services.tag_extractor import Preferences
 
 
@@ -18,6 +20,7 @@ class AnnotationResolutionTests(SimpleTestCase):
     def test_all_service_and_view_callable_annotations_resolve(self) -> None:
         names = (
             'ai.assistant',
+            'ai.tools',
             'chatbot',
             'conversation_session',
             'conversation_store',
@@ -26,6 +29,7 @@ class AnnotationResolutionTests(SimpleTestCase):
             'recommendation',
             'response_types',
             'security',
+            'serializable',
             'tag_extractor',
             'telemetry',
             'text_generator',
@@ -119,3 +123,27 @@ class TypedResponseBoundaryTests(TestCase):
         self.assertEqual(payload['recommendations'][0]['price'], '10000.50')
         self.assertEqual(payload['recommendations'][0]['id'], item.pk)
         self.assertNotIn('explanation', payload['recommendations'][0])
+        # The typed shapes describe exactly what the browser receives.
+        self.assertEqual(set(payload), ChatReply.__required_keys__ | {'revision'})
+        self.assertEqual(set(payload['recommendations'][0]), set(RecommendationCard.__annotations__))
+
+
+class UniqueListTests(SimpleTestCase):
+    def test_accepts_a_short_list_of_valid_distinct_values(self) -> None:
+        self.assertEqual(unique_list([3, 1], limit=8, is_valid=is_positive_id), [3, 1])
+        self.assertEqual(unique_list([], limit=8, is_valid=is_positive_id), [])
+
+    def test_rejects_non_lists_too_many_items_and_invalid_items(self) -> None:
+        for value in (None, (1, 2), {1: 1}, list(range(1, 10)), [1, 0], [1, True], ['1']):
+            with self.subTest(value=value):
+                self.assertIsNone(unique_list(value, limit=8, is_valid=is_positive_id))
+
+    def test_duplicates_are_compared_by_key(self) -> None:
+        self.assertIsNone(unique_list([2, 2], limit=8, is_valid=is_positive_id))
+        self.assertIsNone(
+            unique_list(['Es Teh', 'es  teh'], limit=8, is_valid=is_text, key=normalize_text)
+        )
+        self.assertEqual(
+            unique_list(['Es Teh', 'Kopi'], limit=8, is_valid=is_text, key=normalize_text),
+            ['Es Teh', 'Kopi'],
+        )

@@ -5,7 +5,9 @@ from django.test import SimpleTestCase, TestCase
 
 from menu.models import AddOn, Category, MenuItem, VariantGroup, VariantOption
 from ..models import Order
+from ..payloads import OrderLinePayload, OrderPayload, PaymentPayload
 from ..services import create_order, pay
+from ..views import _order
 
 
 class OrderStatePropertyTests(SimpleTestCase):
@@ -52,6 +54,11 @@ class SharedSelectionOrderTests(TestCase):
         item.price = Decimal("20.00")
         item.save()
         cashier = User.objects.create_user("property-test-cashier")
+        pending_json = _order(order)
+        self.assertEqual(set(pending_json), set(OrderPayload.__annotations__))
+        self.assertIsNone(pending_json["payment"])
+        self.assertEqual(set(pending_json["items"][0]), set(OrderLinePayload.__annotations__))
         paid = pay(order.public_id, cashier, amount_received="30.00")
         self.assertEqual(paid.payment.amount, Decimal("27.00"))
         self.assertEqual(paid.payment.change_given, Decimal("3.00"))
+        self.assertEqual(set(_order(paid)["payment"]), set(PaymentPayload.__annotations__))

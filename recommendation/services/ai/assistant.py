@@ -9,7 +9,7 @@ from django.db import DatabaseError
 
 from recommendation.services.recommendation import RecommendationService
 from recommendation.services.tag_extractor import TagExtractor
-from recommendation.services.text_generator import TextGenerator
+from recommendation.services.text_generator import TextGenerator, ToolCall
 
 from .tools import CatalogTool, Context, MenuDetailsTool, SearchMenuTool, ToolResult
 
@@ -43,8 +43,9 @@ class GeminiAssistant:
         message: str,
         context: Context,
         request_budget: Callable[[], bool],
-    ) -> tuple[str | None, list[ToolResult]]:
-        tool_results = []
+    ) -> tuple[str | None, list[ToolCall]]:
+        """Return (validated reply text or None, the tool calls the AI made)."""
+        tool_results: list[ToolResult] = []
         response, raw_tool_results = self.gemini_client.converse(
             message=message,
             system_instruction=self._system_instruction(context),
