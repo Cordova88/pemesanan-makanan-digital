@@ -72,7 +72,21 @@ export function createMenuCard(item, { onSelect, eager = false } = {}) {
   button.textContent = '+';
   if (onSelect) button.addEventListener('click', () => onSelect(item.id));
   footer.append(price, button);
-  content.append(name, description, footer);
+  content.append(name, description);
+  // Taste tags from the API (tablet/desktop only; hidden on phones by responsive.css).
+  const tagNames = (item.tags || []).slice(0, 3);
+  if (tagNames.length) {
+    const tags = document.createElement('div');
+    tags.className = 'food-card__tags';
+    for (const tagName of tagNames) {
+      const tag = document.createElement('span');
+      tag.className = 'food-card__tag';
+      tag.textContent = tagName;
+      tags.append(tag);
+    }
+    content.append(tags);
+  }
+  content.append(footer);
   card.append(art, content);
   return card;
 }

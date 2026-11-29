@@ -1,6 +1,20 @@
-import { createMenuCard, createFoodVisual, createDetailPhoto } from './menu-card.mjs?v=photo-shape-r1';
+import { createMenuCard, createDetailPhoto } from './menu-card.mjs?v=layout-r1';
+import { HomeView } from './home.mjs?v=layout-r1';
 import { money } from "./api.mjs?v=customer-p4-r5";
 import { state } from "./state.mjs?v=customer-p4-r5";
+
+// Category headings in the grid are a tablet/desktop feature; phones keep one list.
+const wideLayout = window.matchMedia("(min-width: 768px)");
+const PREFERRED_CATEGORIES = ["Makanan", "Minuman", "Camilan"];
+
+/** Categories present in the catalog: the usual three first, then the rest in catalog order. */
+export function categoryOrder() {
+  const available = [...new Set(state.menu.map((item) => item.category))];
+  return [
+    ...PREFERRED_CATEGORIES.filter((name) => available.includes(name)),
+    ...available.filter((name) => !PREFERRED_CATEGORIES.includes(name)),
+  ];
+}
 
 function renderMenu() {
   const query = document.querySelector("#search").value.toLowerCase();
@@ -21,7 +35,17 @@ function renderMenu() {
     return;
   }
 
-  filtered.forEach((item, index) => {
+  const grouped = state.category === "Semua" && wideLayout.matches;
+  const items = grouped
+    ? categoryOrder().flatMap((category) => filtered.filter((item) => item.category === category))
+    : filtered;
+  let currentCategory = null;
+
+  items.forEach((item, index) => {
+    if (grouped && item.category !== currentCategory) {
+      currentCategory = item.category;
+      grid.append(groupTitle(currentCategory, items.filter((entry) => entry.category === currentCategory).length));
+    }
     const column = document.createElement("div");
     column.className = "col-6";
     column.append(createMenuCard(item, { eager: index < 2 }));
@@ -29,23 +53,46 @@ function renderMenu() {
   });
 }
 
-function renderCategories() {
-  const available = [...new Set(state.menu.map(item => item.category))];
-  const categories = ["Semua", ...["Makanan","Minuman","Camilan"].filter(name=>available.includes(name)), ...available.filter(name=>!["Makanan","Minuman","Camilan"].includes(name))];
-  const container = document.querySelector("#categories");
-  container.replaceChildren();
+function groupTitle(category, count) {
+  const title = document.createElement("h3");
+  title.className = "col-12 menu-group-title";
+  const total = document.createElement("span");
+  total.textContent = `· ${count} menu`;
+  title.append(category, " ", total);
+  return title;
+}
 
-  categories.forEach((category) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className =
-      "category-chip" +
-      (category === state.category ? " active" : "");
-    button.setAttribute("aria-pressed", String(category === state.category));
-    button.dataset.category = category;
-    button.textContent = category;
-    container.append(button);
-  });
+function renderCategories() {
+  const categories = ["Semua", ...categoryOrder()];
+  const counts = (category) =>
+    category === "Semua" ? state.menu.length : state.menu.filter((item) => item.category === category).length;
+  // Phone/tablet chips and the desktop sidebar share the same buttons and handler.
+  for (const [selector, className] of [["#categories", "category-chip"], ["#categorySidebar", "category-link"]]) {
+    const container = document.querySelector(selector);
+    if (!container) continue;
+    container.replaceChildren();
+    categories.forEach((category) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className + (category === state.category ? " active" : "");
+      button.setAttribute("aria-pressed", String(category === state.category));
+      button.dataset.category = category;
+      const count = document.createElement("span");
+      count.className = "category-count";
+      count.textContent = counts(category);
+      button.append(category, count);
+      container.append(button);
+    });
+  }
+}
+
+/** Switch to the menu screen filtered to one category (used by the home category tiles). */
+export function showCategory(category) {
+  state.category = category;
+  document.querySelector("#search").value = "";
+  renderCategories();
+  renderMenu();
+  window.location.hash = "#menu";
 }
 
 export function openItem(id, line = null) {
@@ -205,7 +252,7 @@ export function openItem(id, line = null) {
 
 export function bindMenu() {
   document.querySelector("#search").addEventListener("input", renderMenu);
-  document.querySelector("#categories").addEventListener("click", (event) => {
+  const selectCategory = (event) => {
     const button = event.target.closest("button[data-category]");
     if (!button) {
       return;
@@ -213,7 +260,10 @@ export function bindMenu() {
     state.category = button.dataset.category;
     renderCategories();
     renderMenu();
-  });
+  };
+  document.querySelector("#categories").addEventListener("click", selectCategory);
+  document.querySelector("#categorySidebar")?.addEventListener("click", selectCategory);
+  wideLayout.addEventListener("change", renderMenu);
   document.querySelector("#menuGrid").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-menu-id]");
     if (button) {
@@ -225,23 +275,5 @@ export function bindMenu() {
 export function renderCatalog() {
   renderCategories();
   renderMenu();
-  const hero = document.querySelector('#homeHero');
-  const featured = state.menu.find(item => item.image_url) || state.menu[0];
-  hero.replaceChildren();
-  if (featured) hero.append(createFoodVisual(featured, { eager: true }));
-  const favorites = document.querySelector("#homeFavorites");
-  favorites.replaceChildren();
-  // Up to six favourites; responsive.css shows 2 on phones and more on wider screens.
-  state.menu.slice(0, 6).forEach((item) => {
-    const card = document.createElement("a");
-    card.href = "#menu";
-    card.addEventListener("click", () => openItem(item.id));
-    card.className = "favorite-card";
-    const image = createFoodVisual(item);
-    const name = document.createElement("strong");
-    name.textContent = item.name;
-    card.append(image, name);
-    favorites.append(card);
-  });
-  if (!state.menu.length) favorites.textContent = "Menu belum tersedia.";
+  new HomeView({ state, openItem, showCategory, categoryOrder }).render();
 }

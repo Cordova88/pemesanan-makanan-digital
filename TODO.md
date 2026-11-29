@@ -1,4 +1,6 @@
 - [x] Make the the user interface responsive to desktop
 - Fix UI bugs from overly large image ruining the menu cards
+- make a testing folder for new seeder and test svg's for menu testing
+- implement a carousel of items in menu to populated the ui in customer menu
 - Use a docker container for local operations
 - Refactor codes to follow closely OOP Standards (docs/oop)
